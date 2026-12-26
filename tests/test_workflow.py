@@ -154,6 +154,19 @@ def test_invalid_output_gets_one_repair_then_fails_visibly(play):
     assert [e["status"] for e in events if e["type"] == "status"][-1] == "FAILED"
 
 
+def test_temporary_gemini_error_is_retried_once(play):
+    from google.genai import errors
+
+    def down():
+        return errors.ServerError(503, {"error": {"message": "overloaded", "status": "UNAVAILABLE"}})
+
+    client = FakeGemini([down(), ("get_invoice", {"invoice_id": "INV-501"}), down(), down()])
+    [result], events = play("crash-recovery", live=True, client=client)
+    assert result["status"] == "INTERRUPTED" and len(client.seen) == 4
+    assert [e["mode"] for e in events if e.get("step") == "tool_call"][:2] == ["LIVE_LLM", "DETERMINISTIC"]
+    assert next(e for e in events if e.get("step") == "fallback")["error"] == "Gemini call failed: ServerError 503"
+
+
 def test_missing_key_is_labeled(play):
     _, events = play("routine-liquidity", live=True)
     assert any(e.get("step") == "fallback" and "no Gemini API key" in e["error"] for e in events)

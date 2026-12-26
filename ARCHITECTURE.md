@@ -1,6 +1,6 @@
 # TraceKernel Architecture
 
-Status: implemented and tested locally, 2026-12-27. Not yet deployed.
+Status: implemented and tested locally, 2026-12-27. Live at https://zyrelyx-hackathon.vercel.app.
 
 AI agents propose financial actions. A deterministic gateway decides, executes, and records them. Every decision can be verified and replayed, including against a policy that did not exist at the time.
 
@@ -169,7 +169,8 @@ plan -> submit -> ALLOW -----------------------------------> finish
 **Recovery**
 - LangGraph re-runs a whole node after a resume. `plan` checkpoints the proposal and its idempotency key before `submit` runs, using `durability="sync"`.
 - No node has an automatic retry policy, and `submit` in particular must never get one. On resume it looks up the key first, then submits only if no decision exists.
-- A failed LLM call is not retried. The rule-based planner takes over from the facts already gathered.
+- A temporary Gemini server error is retried once, because planning has no side effects. After that, or on any other failure, the rule-based planner takes over from the facts already gathered.
+- The page follows a run by stream. If the stream goes quiet, it reads the saved run instead.
 - Human approval executes through the gateway. The graph then resumes only to record the result.
 
 **LLM use**

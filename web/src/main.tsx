@@ -17,7 +17,7 @@ function App() {
   const [tab, setTab] = useState(current)
   const [error, setError] = useState('')
   const started = useRef(false)
-  const refresh = useCallback(() => { get<Metrics>('/metrics').then(setMetrics).catch(e => setError(message(e))) }, [])
+  const refresh = useCallback(() => get<Metrics>('/metrics').then(setMetrics).catch(e => setError(message(e))), [])
   const open = useCallback(async (path: string, body?: unknown) => {
     try { setError(''); setSession(await post<Session>(path, body)); refresh() } catch (e) { setError(message(e)) }
   }, [refresh])

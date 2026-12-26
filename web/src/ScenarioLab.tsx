@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { type Run, type Rule, type Scenario, type Session, type TraceEvent, get, label, message, money, post, stream } from './api'
+import { type Run, type Rule, type Scenario, type Session, Stalled, type TraceEvent, get, label, message, money, post, stream } from './api'
 import { Empty, Outcome, Page, Problem, Raw } from './ui'
 
 const ABOUT: Record<string, string> = {
@@ -119,7 +119,7 @@ function Lane({ run, onResume, busy }: { run: Run; onResume: (id: string) => voi
   )
 }
 
-export function ScenarioLab({ session, refresh, setRole }: { session: Session; refresh: () => void; setRole: (r: 'operator') => Promise<void> }) {
+export function ScenarioLab({ session, refresh, setRole }: { session: Session; refresh: () => Promise<void>; setRole: (r: 'operator') => Promise<void> }) {
   const [scenarios, setScenarios] = useState<Scenario[]>([])
   const [selected, setSelected] = useState('split-transfer')
   const [runs, setRuns] = useState<Run[]>([])
@@ -130,15 +130,17 @@ export function ScenarioLab({ session, refresh, setRole }: { session: Session; r
   const load = useCallback(async () => {
     const [list, all] = await Promise.all([get<Scenario[]>('/scenarios'), get<Omit<Run, 'events'>[]>('/runs')])
     setScenarios(list)
-    setRuns(await Promise.all(all.map(r => get<Run>(`/runs/${r.id}`))))
+    const full = await Promise.all(all.map(r => get<Run>(`/runs/${r.id}`)))
+    setRuns(full)
+    return full
   }, [])
   useEffect(() => { load().catch(e => setError(message(e))) }, [load, session.sandbox])
 
   async function act(work: () => Promise<unknown>) {
     setBusy(true); setError('')
     try { await work() } catch (e) { setError(message(e)) }
-    await load().catch(e => setError(message(e)))
-    setBusy(false); refresh()
+    await Promise.all([load().catch(e => setError(message(e))), refresh()])
+    setBusy(false)
   }
   const run = () => act(async () => {
     if (session.role !== 'operator') await setRole('operator')
@@ -147,6 +149,15 @@ export function ScenarioLab({ session, refresh, setRole }: { session: Session; r
       if (event.type === 'run') setRuns(rs => [...rs, { id: event.run_id, scenario: selected, status: 'RUNNING', events: [] }])
       if (event.type === 'status') setRuns(rs => rs.map(r => r.id === event.run_id ? { ...r, status: event.status } : r))
       if (event.type === 'trace') setRuns(rs => rs.map(r => r.id === event.run_id ? { ...r, events: [...r.events, event] } : r))
+    }).catch(async e => {
+      if (!(e instanceof Stalled)) throw e
+      // The server keeps working and saves every step, so follow the saved run instead.
+      for (let i = 0; i < 40; i++) {
+        const mine = (await load()).filter(r => r.scenario === selected)
+        if (mine.length && !mine.some(r => r.status === 'RUNNING' || r.status === 'QUEUED')) return
+        await new Promise(r => setTimeout(r, 2000))
+      }
+      throw new Error('The connection dropped and the run has not finished. Reload the page to check again.')
     })
   })
   const resume = (id: string) => act(async () => {

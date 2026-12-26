@@ -1,5 +1,6 @@
 """Two interchangeable planners. Both choose tool calls; neither can authorize anything."""
 import json
+import time
 from dataclasses import dataclass, field
 
 from google import genai
@@ -145,6 +146,20 @@ class GeminiPlanner:
         self.answered = 0
         self.queued: list[Call] = []  # Lookups the model asked for together
 
+    def _generate(self, config: types.GenerateContentConfig) -> types.GenerateContentResponse:
+        """One retry for temporary server errors. Planning has no side effects, so repeating it is safe."""
+        for attempt in (1, 2):
+            self.reserve_call()
+            try:
+                return self.client.models.generate_content(model=self.model, contents=self.contents, config=config)
+            except Exception as exc:  # Any other failure falls back visibly; the trace records which one.
+                code = getattr(exc, "code", None)
+                if attempt == 1 and isinstance(code, int) and code >= 500:
+                    time.sleep(0.5)
+                    continue
+                raise LLMUnavailable(f"Gemini call failed: {type(exc).__name__}{f' {code}' if code else ''}") from exc
+        raise AssertionError("unreachable")
+
     def next(self, task: Task) -> Call:
         if self.queued:
             return self.queued.pop(0)
@@ -164,10 +179,7 @@ class GeminiPlanner:
                 "rationale": {"type": "string", "description": "One short sentence for the audit trace"}}}
             declarations.append(types.FunctionDeclaration(name=name, description=spec["description"],
                                                           parameters_json_schema=schema))
-        self.reserve_call()
-        try:
-            response = self.client.models.generate_content(
-                model=self.model, contents=self.contents, config=types.GenerateContentConfig(
+        config = types.GenerateContentConfig(
                     system_instruction=(
                         f"You are the {title} agent in a simulated treasury. Request all lookups that do not depend on "
                         "each other together in one turn, then finish with a single final tool call. You only propose; "
@@ -178,10 +190,8 @@ class GeminiPlanner:
                     temperature=0, tools=[types.Tool(function_declarations=declarations)],
                     tool_config=types.ToolConfig(function_calling_config=types.FunctionCallingConfig(
                         mode=types.FunctionCallingConfigMode.ANY)),
-                    automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True)))
-        except Exception as exc:  # Any provider failure falls back visibly; the trace records which one.
-            code = getattr(exc, "code", None)
-            raise LLMUnavailable(f"Gemini call failed: {type(exc).__name__}{f' {code}' if code else ''}") from exc
+                    automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True))
+        response = self._generate(config)
         content = response.candidates[0].content if response.candidates else None
         kept: list[types.Part] = []
         calls: list[types.FunctionCall] = []

@@ -6,7 +6,7 @@ import json
 import re
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
-from queue import Queue
+from queue import Empty, Queue
 from threading import Thread
 from typing import Annotated, Literal
 
@@ -28,6 +28,7 @@ from .workflow import Workflow, WorkflowError
 COOKIE = "tk_session"
 Role = Literal["operator", "approver", "auditor"]
 SANDBOXES_PER_HOUR = 300
+HEARTBEAT_SECONDS = 4
 
 
 @asynccontextmanager
@@ -183,7 +184,14 @@ def run(scenario: str, body: RunIn, user: Operator) -> StreamingResponse:
 
     def stream() -> Iterator[str]:
         Thread(target=work, daemon=True).start()
-        while (event := events.get()) is not None:
+        while True:
+            try:
+                event = events.get(timeout=HEARTBEAT_SECONDS)
+            except Empty:
+                yield "\n"  # Lets the page tell a slow model from a dead connection.
+                continue
+            if event is None:
+                return
             yield json.dumps(event, default=str) + "\n"
 
     return StreamingResponse(stream(), media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no"})

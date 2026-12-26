@@ -4,6 +4,8 @@ AI agents can propose payments. They cannot make them. TraceKernel puts a determ
 
 All companies, accounts, invoices and FX rates are simulated. The policy checks, locking, hashing, signatures, replay and measurements are real.
 
+Live demo: https://zyrelyx-hackathon.vercel.app
+
 ## Try it
 
 | Scenario | What to look for |
@@ -41,6 +43,8 @@ Each visitor gets a private sandbox. Reset creates a new one, because audit reco
 | Crash after payment, before progress is saved | Resume checks for the existing decision first |
 | Repeated request | Same key returns the original decision; changed content is refused |
 | Error inside a decision | The whole transaction rolls back |
+| Temporary Gemini error | One retry, then the rule-based planner |
+| Browser loses the live stream | The page loads the saved run instead |
 | Invalid model output | One repair attempt, then the run fails visibly |
 | Model obeys a malicious invoice | The gateway compares accounts itself and holds the payment |
 | Policy or balance changes before approval | Approval is refused or rechecked against current state |

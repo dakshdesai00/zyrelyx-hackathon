@@ -54,17 +54,33 @@ export const get = async <T,>(path: string): Promise<T> => (await request(path))
 export const post = async <T,>(path: string, body: unknown = {}): Promise<T> =>
   (await request(path, { method: 'POST', body: JSON.stringify(body) })).json()
 
-export async function stream(path: string, body: unknown, onEvent: (event: any) => void): Promise<void> {
+export class Stalled extends Error {}
+
+/** Reads events until the server says it is done. Never relies on the connection closing cleanly. */
+export async function stream(path: string, body: unknown, onEvent: (event: any) => void, quietMs = 15_000): Promise<void> {
   const response = await request(path, { method: 'POST', body: JSON.stringify(body) })
   const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader()
   let buffer = ''
-  for (;;) {
-    const { done, value } = await reader.read()
-    buffer += value ?? ''
-    const lines = buffer.split('\n')
-    buffer = lines.pop()!
-    for (const line of lines) if (line) onEvent(JSON.parse(line))
-    if (done) return
+  try {
+    for (;;) {
+      let timer = 0
+      const quiet = new Promise<never>((_, fail) => { timer = window.setTimeout(() => fail(new Stalled('Connection went quiet')), quietMs) })
+      const { done, value } = await Promise.race([reader.read(), quiet]).finally(() => clearTimeout(timer))
+      if (done) throw new Stalled('Connection closed early')
+      buffer += value
+      const lines = buffer.split('\n')
+      buffer = lines.pop()!
+      for (const line of lines) {
+        if (!line) continue
+        const event = JSON.parse(line)
+        onEvent(event)
+        if (event.type === 'done' || event.type === 'error') return
+      }
+    }
+  } catch (error) {
+    throw error instanceof SyntaxError ? error : new Stalled(message(error))
+  } finally {
+    reader.cancel().catch(() => {})
   }
 }
 

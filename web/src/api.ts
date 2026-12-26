@@ -50,7 +50,17 @@ async function request(path: string, init?: RequestInit): Promise<Response> {
   }
   return response
 }
-export const get = async <T,>(path: string): Promise<T> => (await request(path)).json()
+/** Reads are safe to repeat, so a stalled one is abandoned and tried again. */
+export async function get<T>(path: string): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await (await request(path, { signal: AbortSignal.timeout(7000) })).json()
+    } catch (error) {
+      const stalled = error instanceof DOMException || error instanceof TypeError
+      if (attempt === 3 || !stalled) throw stalled ? new Error('The server is not responding. Check your connection and reload the page.') : error
+    }
+  }
+}
 export const post = async <T,>(path: string, body: unknown = {}): Promise<T> =>
   (await request(path, { method: 'POST', body: JSON.stringify(body) })).json()
 

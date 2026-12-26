@@ -16,11 +16,13 @@ function App() {
   const [metrics, setMetrics] = useState<Metrics | null>(null)
   const [tab, setTab] = useState(current)
   const [error, setError] = useState('')
+  const [resetting, setResetting] = useState(false)
   const started = useRef(false)
   const refresh = useCallback(() => get<Metrics>('/metrics').then(setMetrics).catch(e => setError(message(e))), [])
   const open = useCallback(async (path: string, body?: unknown) => {
     try { setError(''); setSession(await post<Session>(path, body)); refresh() } catch (e) { setError(message(e)) }
   }, [refresh])
+  const reset = async () => { setResetting(true); setMetrics(null); await open('/session/reset'); setResetting(false) }
   const setRole = (role: Role) => open('/session/role', { role })
   useEffect(() => {
     if (!started.current) { started.current = true; open('/session') }
@@ -43,9 +45,9 @@ function App() {
           {session && (
             <div className="ml-auto flex items-center gap-3 text-sm">
               <label>Role{' '}
-                <select className="rounded-sm border border-white/30 bg-navy px-2 py-1" value={session.role} onChange={e => setRole(e.target.value as Role)}>
+                <select className="rounded-sm border border-white/30 bg-navy px-2 py-1" value={session.role} disabled={resetting} onChange={e => setRole(e.target.value as Role)}>
                   <option value="operator">Operator</option><option value="approver">Approver</option><option value="auditor">Auditor</option></select></label>
-              <button className="rounded-sm border border-white/30 px-3 py-1 hover:border-white" onClick={() => open('/session/reset')}>Reset sandbox</button>
+              <button className="rounded-sm border border-white/30 px-3 py-1 hover:border-white" disabled={resetting} onClick={reset}>Reset sandbox</button>
             </div>
           )}
         </div>
@@ -58,11 +60,11 @@ function App() {
         </div></dl>
       )}
       {error && <div className="mx-auto max-w-7xl px-5"><Problem>{error}</Problem></div>}
-      {!session && !error && <p className="px-5 py-16 text-center text-quiet">Preparing your private sandbox</p>}
-      {session && tab === 'scenarios' && <ScenarioLab session={session} refresh={refresh} setRole={setRole} />}
-      {session && tab === 'approvals' && <Approvals session={session} refresh={refresh} setRole={setRole} />}
-      {session && tab === 'ledger' && <Ledger session={session} />}
-      {session && tab === 'replay' && <Replay session={session} />}
+      {(resetting || (!session && !error)) && <p className="px-5 py-16 text-center text-quiet">Preparing your private sandbox</p>}
+      {session && !resetting && tab === 'scenarios' && <ScenarioLab session={session} refresh={refresh} setRole={setRole} />}
+      {session && !resetting && tab === 'approvals' && <Approvals session={session} refresh={refresh} setRole={setRole} />}
+      {session && !resetting && tab === 'ledger' && <Ledger session={session} />}
+      {session && !resetting && tab === 'replay' && <Replay session={session} />}
       <footer className="mx-auto max-w-7xl px-5 py-8 text-sm text-quiet">All companies, accounts, invoices and FX rates are simulated. The rules, locking, hashing, signatures and replay are real.</footer>
     </>
   )

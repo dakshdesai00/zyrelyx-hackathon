@@ -14,7 +14,7 @@ Money, bank accounts, invoices and FX quotes are simulated. Policy checks, locki
 | Backend | Python 3.13, FastAPI, psycopg 3, Pydantic |
 | Agents | LangGraph with a Postgres checkpointer; Gemini `gemini-3.5-flash-lite` |
 | Frontend | React, TypeScript, Tailwind; four screens |
-| Hosting | Vercel Hobby (`iad1`) and Supabase in US East. Fallback host: Render. |
+| Hosting | Vercel Hobby (`arn1`) and Supabase (`eu-north-1`), both in Stockholm. Fallback host: Render. |
 | Concurrency | `READ COMMITTED` with one row lock per sandbox (the chain head) |
 | Tenancy | Automatic private sandbox per visitor. Reset creates a new sandbox. |
 | Audit | RFC 8785 JSON, SHA-256 chain, Ed25519-signed checkpoints |

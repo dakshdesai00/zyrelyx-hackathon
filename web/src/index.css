@@ -1,0 +1,29 @@
+@import "tailwindcss";
+@import "@fontsource-variable/public-sans";
+
+@theme {
+  --font-sans: "Public Sans Variable", system-ui, sans-serif;
+  --color-navy: #0e2240;
+  --color-ink: #16263d;
+  --color-quiet: #52627a;
+  --color-mist: #edf1f6;
+  --color-rule: #cfd8e3;
+  --color-teal: #17706d;
+  --color-teal-soft: #63b5b0;
+  --color-stop: #a5302b;
+  --color-hold: #8a5800;
+}
+
+body { @apply bg-white text-ink font-sans antialiased; font-variant-numeric: tabular-nums; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: .5; }
+:focus-visible { outline: 3px solid var(--color-teal-soft); outline-offset: 2px; }
+
+.btn { @apply rounded-sm bg-navy px-4 py-2 text-sm font-semibold text-white hover:bg-teal; }
+.btn-quiet { @apply rounded-sm border border-rule bg-white px-3 py-1.5 text-sm font-medium text-ink hover:border-navy; }
+.field { @apply w-full rounded-sm border border-rule bg-white px-3 py-2 text-sm; }
+.hash { @apply font-mono text-xs break-all; }
+
+@keyframes arrive { from { transform: scaleY(0); } }
+.gate-line { transform-origin: top; animation: arrive .35s ease-out; }
+@media (prefers-reduced-motion: reduce) { .gate-line { animation: none; } }

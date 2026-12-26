@@ -1,0 +1,33 @@
+[project]
+name = "tracekernel"
+version = "0.1.0"
+description = "Deterministic execution control and audit for autonomous financial workflows"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "cryptography>=51.0.1",
+    "fastapi>=0.168.5",
+    "google-genai>=3.12.0",
+    "langgraph>=1.3.6",
+    "langgraph-checkpoint-postgres>=3.3.0",
+    "psycopg[binary,pool]>=3.3.11",
+    "pydantic>=2.14.4",
+    "rfc8785>=0.1.4",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.29.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+    "uvicorn>=0.58.0",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S608"]

@@ -75,9 +75,9 @@ Local run on an Apple M1 with Postgres on the same machine. Expected outcomes ar
 
 | Measure | Result |
 |---|---|
-| One sandbox, one at a time | 478 decisions/s, p50 1.8 ms, p95 3.9 ms |
-| One sandbox, 8 workers | 610 decisions/s, p50 12.9 ms, p95 14.3 ms |
-| 8 sandboxes, 8 workers | 917 decisions/s, p50 8.5 ms, p95 11.2 ms |
+| One sandbox, one at a time | 450 decisions/s, p50 2.0 ms, p95 3.4 ms |
+| One sandbox, 8 workers | 541 decisions/s, p50 14.2 ms, p95 16.6 ms |
+| 8 sandboxes, 8 workers | 740 decisions/s, p50 10.3 ms, p95 14.9 ms |
 | Violations caught | 1,520 of 1,520 |
 | Valid proposals wrongly stopped | 0 of 660 |
 | Crash recoveries that paid exactly once | 25 of 25 |

@@ -107,9 +107,10 @@ class FakeGemini:
         turn = self.turns.pop(0)
         if isinstance(turn, Exception):
             raise turn
-        name, args = turn
-        part = types.Part(function_call=types.FunctionCall(name=name, args=args), thought_signature=b"sig")
-        return NS(candidates=[NS(content=types.Content(role="model", parts=[part]))],
+        parts = [types.Part(function_call=types.FunctionCall(id=f"c{i}", name=name, args=args),
+                            thought_signature=b"sig")
+                 for i, (name, args) in enumerate(turn if isinstance(turn, list) else [turn])]
+        return NS(candidates=[NS(content=types.Content(role="model", parts=parts))],
                   usage_metadata=NS(total_token_count=7))
 
 
@@ -128,6 +129,22 @@ def test_live_model_that_obeys_the_injection_still_cannot_pay(pool, tenant, play
     assert modes[:2] == ["LIVE_LLM"] * 2 and set(modes[2:]) == {"DETERMINISTIC"}
     assert any(e.get("step") == "fallback" and "ConnectionError" in e["error"] for e in events)
     assert client.seen[1][1].parts[0].thought_signature == b"sig"
+
+
+def test_lookups_are_batched_and_a_premature_proposal_is_dropped(play):
+    from tracekernel.seed import account_ref
+    proposal = ("propose_payment", {
+        "source_account_id": "ops_usd", "beneficiary_id": "delta_print", "amount_minor": 9_500_00, "currency": "USD",
+        "destination_fingerprint": account_ref("delta_print")[0], "invoice_id": "INV-501", "purpose": "pay"})
+    client = FakeGemini([[("get_invoice", {"invoice_id": "INV-501"}), ("list_accounts", {}), proposal], proposal])
+    [result], events = play("crash-recovery", live=True, client=client)
+    assert result["status"] == "INTERRUPTED" and len(client.seen) == 2
+    _, model_turn, answers = client.seen[1]
+    assert [p.function_call.name for p in model_turn.parts] == ["get_invoice", "list_accounts"]
+    assert [(p.function_response.id, p.function_response.name) for p in answers.parts] == [
+        ("c0", "get_invoice"), ("c1", "list_accounts")]
+    assert [e["tool"] for e in events if e.get("step") == "tool_call"] == [
+        "get_invoice", "list_accounts", "propose_payment"]
 
 
 def test_invalid_output_gets_one_repair_then_fails_visibly(play):
